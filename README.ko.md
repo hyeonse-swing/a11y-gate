@@ -1,0 +1,75 @@
+# @ihyeon/a11y-gate
+
+SaaS 없이 로컬/CI에서 바로 실행하는 WCAG 2.0/2.1 A/AA 접근성 회귀 게이트 CLI 및 ESM/CJS API입니다. Playwright와 `axe-core`로 라이트/다크 테마 × 데스크톱/모바일 뷰포트 조합을 감사하고, 베이스라인 지문(fingerprint) 비교와 만료 기한이 있는 예외(waiver) 정책을 통해 **신규 회귀**만 CI에서 차단합니다.
+
+> English documentation: [README.md](https://github.com/hyeonse-swing/a11y-gate/blob/main/README.md)
+
+## 주요 특징
+
+- **테마 × 뷰포트 매트릭스 자동 감사:** `light`/`dark`(`prefers-color-scheme`) × `desktop`(`1280×800`)/`mobile`(`390×844`) 조합으로 모든 라우트를 검사해 다크 모드 명도 대비 오류와 모바일 접근성 회귀를 놓치지 않습니다.
+- **결정적 베이스라인 핑거프린트:** `[route, theme, viewport, ruleId, target.join(' >> ')]`의 SHA-256 앞 16자리 16진수 해시로 각 위반을 식별합니다. 기존 위반을 베이스라인으로 고정하고 신규 회귀만 실패 처리할 수 있습니다.
+- **만료형 Waiver 지원:** `fingerprint`, `ruleId`, `route`, `selector` 조건과 `expiresAt` 만료일을 지정할 수 있으며, 기한이 지나면 자동으로 예외가 해제되고 게이트가 실패합니다.
+- **무설정 로컬 서버 & 독립 리포트:** 정적 빌드(`--serve ./dist`), 커맨드 서버(`--cmd`), 외부 URL 모두 지원하며 PR 코멘트용 Markdown, JSON, 그리고 스스로도 WCAG 2.1 A/AA를 통과하는 라이트/다크 단일 HTML 리포트를 생성합니다.
+- **최소 의존성 & Zero-dep `./core`:** 런타임 의존성은 `playwright`와 `axe-core`만 사용하며, `@ihyeon/a11y-gate/core`는 외부 의존성이 전혀 없는 순수 비교·리포트 모듈입니다.
+
+## 빠른 시작
+
+환경 진단(Node, Playwright, Chromium, `axe-core`):
+
+```bash
+npx -y @ihyeon/a11y-gate doctor
+```
+
+정적 빌드 감사 및 리포트 생성:
+
+```bash
+npx -y @ihyeon/a11y-gate scan \
+  --serve ./dist \
+  --routes /,/about \
+  --out ./a11y-report.json \
+  --format html \
+  --report-out ./a11y-report.html
+```
+
+현재 리포트에서 베이스라인 생성:
+
+```bash
+npx -y @ihyeon/a11y-gate baseline ./a11y-report.json --out ./a11y-baseline.json
+```
+
+베이스라인 대비 신규 회귀만 검사:
+
+```bash
+npx -y @ihyeon/a11y-gate scan \
+  --serve ./dist \
+  --routes /,/about \
+  --baseline ./a11y-baseline.json \
+  --fail-on serious \
+  --format md
+```
+
+브라우저 없이 저장된 JSON 파일 비교:
+
+```bash
+npx -y @ihyeon/a11y-gate compare ./a11y-baseline.json ./a11y-current.json \
+  --fail-on serious \
+  --format html \
+  --out ./a11y-diff.html
+```
+
+### 종료 코드
+
+- `0`: 통과
+- `1`: 게이트 위반(신규 위반 / 만료된 waiver) 또는 런타임·스키마 오류
+- `2`: 잘못된 CLI 인자
+
+## 프로그래밍 API
+
+```ts
+import { auditUrl, compareReports, renderHtmlReport, runDoctor } from '@ihyeon/a11y-gate';
+import { fingerprintViolation, createBaselineFromReport, renderMarkdownReport } from '@ihyeon/a11y-gate/core';
+```
+
+## 라이선스
+
+MIT © Hyeonse Im

@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }} · Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: "22.13.0"
+          - os: ubuntu-latest
+            node: "24.22.3"
+          - os: ubuntu-latest
+            node: "26.13.1"
+          - os: macos-latest
+            node: "24.22.3"
+          - os: windows-latest
+            node: "24.22.3"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright Chromium (Linux)
+        if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
+      - name: Install Playwright Chromium (macOS / Windows)
+        if: runner.os != 'Linux'
+        run: npx playwright install chromium
+      - run: npm run check
+
+  package_compat:
+    name: Package & Consumer Compatibility (publint · attw · pnpm strict)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.3"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install Playwright Chromium for doctor verification
+        run: npx playwright install chromium
+      - name: Verify tarball with publint --strict and attw
+        run: |
+          TARBALL=$(npm pack --silent)
+          npx --yes publint --strict "$TARBALL"
+          npx --yes @arethetypeswrong/cli --pack "$TARBALL"
+      - name: Verify strict isolated pnpm@10 consumer (ESM, CJS, ./core, CLI)
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.11.0 --activate
+          TARBALL="$(pwd)/$(npm pack --silent)"
+          TMP_DIR="$(mktemp -d)"
+          cat > "$TMP_DIR/.npmrc" <<'EOF'
+          node-linker=isolated
+          hoist=false
+          shamefully-hoist=false
+          EOF
+          cat > "$TMP_DIR/package.json" <<'EOF'
+          { "name": "a11y-gate-pnpm-consumer", "private": true, "type": "module" }
+          EOF
+          pnpm --dir "$TMP_DIR" add "$TARBALL"
+          (cd "$TMP_DIR" && node --input-type=module -e "import * as m from '@ihyeon/a11y-gate'; import * as c from '@ihyeon/a11y-gate/core'; const fp = c.fingerprintViolation({ route: '/', theme: 'dark', viewport: 'desktop', ruleId: 'color-contrast', target: ['main > p'] }); if (!m.PACKAGE_VERSION || fp.length !== 16) throw new Error('ESM failed');")
+          (cd "$TMP_DIR" && node -e "const m = require('@ihyeon/a11y-gate'); const c = require('@ihyeon/a11y-gate/core'); const fp = c.fingerprintViolation({ route: '/', theme: 'dark', viewport: 'desktop', ruleId: 'color-contrast', target: ['main > p'] }); if (!m.PACKAGE_VERSION || fp.length !== 16) throw new Error('CJS failed');")
+          "$TMP_DIR/node_modules/.bin/a11y-gate" --version
+          "$TMP_DIR/node_modules/.bin/a11y-gate" --help > /dev/null
+          "$TMP_DIR/node_modules/.bin/a11y-gate" doctor --json
+
+  publish:
+    name: Publish to npm
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    needs: [test, package_compat]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      version: ${{ steps.gate.outputs.version }}
+      candidate: ${{ steps.gate.outputs.candidate }}
+      publish: ${{ steps.gate.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.3"
+          registry-url: "https://registry.npmjs.org"
+          cache: npm
+      - run: npm ci
+      - id: gate
+        run: node scripts/npm-release.mjs gate
+      - if: steps.gate.outputs.publish == 'true'
+        run: |
+          npm install --global npm@11.21.0
+          npm publish --provenance --access public
+      - if: steps.gate.outputs.candidate == 'true'
+        env:
+          REQUIRE_LATEST: ${{ steps.gate.outputs.publish }}
+        run: node scripts/npm-release.mjs verify
+
+  github_release:
+    name: Create GitHub Release
+    if: needs.publish.outputs.candidate == 'true'
+    needs: [publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.3"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          A11Y_GATE_RELEASE_VERSION: ${{ needs.publish.outputs.version }}
+          A11Y_GATE_RELEASE_CANDIDATE: ${{ needs.publish.outputs.candidate }}
+        run: node scripts/github-release.mjs

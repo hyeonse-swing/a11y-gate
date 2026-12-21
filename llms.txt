@@ -1,0 +1,19 @@
+# @ihyeon/a11y-gate
+
+Zero-SaaS, local-first WCAG 2.0/2.1 A/AA accessibility regression gate CLI and dual ESM/CJS API powered by Playwright and axe-core.
+
+## CLI
+- `a11y-gate scan [--url <url> | --serve <dir>] [--routes /,/about] [--cmd <command>] [--themes light,dark] [--viewports desktop,mobile] [--tags wcag2a,wcag2aa,wcag21a,wcag21aa] [--baseline <file>] [--fail-on minor|moderate|serious|critical] [--no-fail-on-expired-waivers] [--format md|json|html] [--out <report.json>] [--report-out <file>]`
+- `a11y-gate compare <baseline.json> <current.json> [--fail-on minor|moderate|serious|critical] [--no-fail-on-expired-waivers] [--format md|json|html] [--out <file>]`
+- `a11y-gate baseline <report.json> [--out <baseline.json>] [--reason <text>]`
+- `a11y-gate doctor [--json]`
+- Exit codes: `0` pass, `1` gate violation / runtime error, `2` invalid CLI arguments.
+
+## JSON Schemas
+- `a11y-gate/report-1`: audit targets, summary counts by impact/theme, and normalized violations with deterministic 16-char SHA-256 fingerprints (`JSON.stringify([route, theme, viewport, ruleId, target.join(' >> ')])`).
+- `a11y-gate/baseline-1`: baselined violation entries plus optional `waivers` (`id`, `fingerprint`, `ruleId`, `route`, `selector`, `reason`, `expiresAt`).
+- `a11y-gate/comparison-1`: passed flag, failOn threshold, failOnExpiredWaivers, summary counts, `newViolations`, `resolvedViolations`, `persistedViolations`, `waivedViolations`, and `expiredWaivers`.
+
+## Entrypoints
+- `@ihyeon/a11y-gate`: full API (`auditUrl`, `runDoctor`, `formatDoctorReport`, `startStaticServer`, `startCommandServer`, `waitForUrlReady`, plus all `./core` exports).
+- `@ihyeon/a11y-gate/core`: zero-dependency pure fingerprinting, JSON schema parsing, baseline creation, regression comparison, waiver validation, and Markdown/HTML report renderers.

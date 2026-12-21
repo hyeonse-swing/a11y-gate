@@ -1,0 +1,90 @@
+{
+  "name": "@ihyeon/a11y-gate",
+  "version": "0.1.0",
+  "description": "Zero-SaaS, local-first WCAG 2.0/2.1 A/AA accessibility regression gate CLI and dual ESM/CJS API using Playwright and axe-core across Light/Dark themes and Desktop/Mobile viewports.",
+  "license": "MIT",
+  "author": "Hyeonse Im",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hyeonse-swing/a11y-gate.git"
+  },
+  "homepage": "https://github.com/hyeonse-swing/a11y-gate#readme",
+  "bugs": {
+    "url": "https://github.com/hyeonse-swing/a11y-gate/issues"
+  },
+  "keywords": [
+    "accessibility",
+    "a11y",
+    "wcag",
+    "axe-core",
+    "playwright",
+    "regression",
+    "ci",
+    "cli",
+    "dark-mode",
+    "baseline"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/cjs/cjs.js",
+  "types": "./dist/cjs/cjs.d.ts",
+  "typesVersions": {
+    "*": {
+      "core": ["./dist/cjs/core/index.d.ts"]
+    }
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/cjs.d.ts",
+        "default": "./dist/cjs/cjs.js"
+      }
+    },
+    "./core": {
+      "import": {
+        "types": "./dist/esm/core/index.d.ts",
+        "default": "./dist/esm/core/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/core/index.d.ts",
+        "default": "./dist/cjs/core/index.js"
+      }
+    }
+  },
+  "bin": {
+    "a11y-gate": "bin/a11y-gate.mjs"
+  },
+  "files": [
+    "bin/a11y-gate.mjs",
+    "dist",
+    "llms.txt",
+    "README.ko.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "engines": {
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test \"tests/*.test.mjs\"",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "axe-core": "^4.14.1",
+    "playwright": "^1.66.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "5.9.3"
+  }
+}
