@@ -68,6 +68,23 @@ function mdViolationTable(title: string, violations: readonly A11yViolation[]): 
   return lines;
 }
 
+function mdBaselineTable(title: string, entries: readonly A11yBaselineEntry[]): string[] {
+  const lines = [
+    `### ${title} (${entries.length})`,
+    '',
+    '| Impact | Rule | Route | Theme | Viewport | Selector | Fingerprint |',
+    '| :---: | --- | --- | :---: | :---: | --- | --- |',
+  ];
+  for (const entry of entries) {
+    const selector = entry.target.join(' >> ') || '(document)';
+    lines.push(
+      `| ${entry.impact} | \`${escapeMdCell(entry.ruleId)}\` | \`${escapeMdCell(entry.route)}\` | ${entry.theme} | ${escapeMdCell(entry.viewport)} | \`${escapeMdCell(selector)}\` | \`${escapeMdCell(entry.fingerprint)}\` |`,
+    );
+  }
+  lines.push('');
+  return lines;
+}
+
 export function renderMarkdownReport(input: A11yComparison | A11yReport): string {
   const comparison = toComparison(input);
   const badge = comparison.passed ? 'PASS' : 'FAIL';
@@ -93,6 +110,7 @@ export function renderMarkdownReport(input: A11yComparison | A11yReport): string
     `| Failing new violations (>= ${comparison.failOn}) | ${comparison.summary.failingNewCount} |`,
     `| Persisted (baselined) violations | ${comparison.summary.persistedCount} |`,
     `| Resolved violations | ${comparison.summary.resolvedCount} |`,
+    ...(comparison.summary.unscannedCount ? [`| Unscanned baseline violations | ${comparison.summary.unscannedCount} |`] : []),
     `| Waived violations | ${comparison.summary.waivedCount} |`,
     `| Expired waivers | ${comparison.summary.expiredWaiverCount} |`,
     '',
@@ -134,19 +152,11 @@ export function renderMarkdownReport(input: A11yComparison | A11yReport): string
   }
 
   if (comparison.resolvedViolations.length > 0) {
-    lines.push(
-      `### Resolved Violations (${comparison.resolvedViolations.length})`,
-      '',
-      '| Impact | Rule | Route | Theme | Viewport | Selector | Fingerprint |',
-      '| :---: | --- | --- | :---: | :---: | --- | --- |',
-    );
-    for (const entry of comparison.resolvedViolations) {
-      const selector = entry.target.join(' >> ') || '(document)';
-      lines.push(
-        `| ${entry.impact} | \`${escapeMdCell(entry.ruleId)}\` | \`${escapeMdCell(entry.route)}\` | ${entry.theme} | ${escapeMdCell(entry.viewport)} | \`${escapeMdCell(selector)}\` | \`${entry.fingerprint}\` |`,
-      );
-    }
-    lines.push('');
+    lines.push(...mdBaselineTable('Resolved Violations', comparison.resolvedViolations));
+  }
+
+  if (comparison.unscannedViolations?.length) {
+    lines.push(...mdBaselineTable('Unscanned Baseline Violations', comparison.unscannedViolations));
   }
 
   return `${lines.join('\n')}\n`;
@@ -191,7 +201,7 @@ function renderHtmlViolationRows(violations: readonly A11yViolation[]): string {
     .join('\n');
 }
 
-function renderHtmlResolvedRows(entries: readonly A11yBaselineEntry[]): string {
+function renderHtmlBaselineRows(entries: readonly A11yBaselineEntry[]): string {
   return entries
     .map(entry => {
       const selector = entry.target.join(' >> ') || '(document)';
@@ -205,6 +215,34 @@ function renderHtmlResolvedRows(entries: readonly A11yBaselineEntry[]): string {
 </tr>`;
     })
     .join('\n');
+}
+
+function renderHtmlBaselineSection(
+  id: string,
+  title: string,
+  caption: string,
+  entries: readonly A11yBaselineEntry[],
+): string {
+  if (entries.length === 0) return '';
+  return `<section class="panel" aria-labelledby="${id}">
+  <h2 id="${id}">${title} (${entries.length})</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="${title}">
+    <table>
+      <caption class="sr-only">${caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Impact</th>
+          <th scope="col">Rule</th>
+          <th scope="col">Route</th>
+          <th scope="col">Context</th>
+          <th scope="col">Selector</th>
+          <th scope="col">Fingerprint</th>
+        </tr>
+      </thead>
+      <tbody>${renderHtmlBaselineRows(entries)}</tbody>
+    </table>
+  </div>
+</section>`;
 }
 
 export function renderHtmlReport(input: A11yComparison | A11yReport): string {
@@ -311,27 +349,18 @@ export function renderHtmlReport(input: A11yComparison | A11yReport): string {
 </section>`
     : '';
 
-  const resolvedBlock = comparison.resolvedViolations.length
-    ? `<section class="panel" aria-labelledby="heading-resolved">
-  <h2 id="heading-resolved">Resolved Violations (${comparison.resolvedViolations.length})</h2>
-  <div class="table-wrap" tabindex="0" role="region" aria-label="Resolved Violations">
-    <table>
-      <caption class="sr-only">Previously baselined violations that are now resolved</caption>
-      <thead>
-        <tr>
-          <th scope="col">Impact</th>
-          <th scope="col">Rule</th>
-          <th scope="col">Route</th>
-          <th scope="col">Context</th>
-          <th scope="col">Selector</th>
-          <th scope="col">Fingerprint</th>
-        </tr>
-      </thead>
-      <tbody>${renderHtmlResolvedRows(comparison.resolvedViolations)}</tbody>
-    </table>
-  </div>
-</section>`
-    : '';
+  const resolvedBlock = renderHtmlBaselineSection(
+    'heading-resolved',
+    'Resolved Violations',
+    'Previously baselined violations that are now resolved',
+    comparison.resolvedViolations,
+  );
+  const unscannedBlock = renderHtmlBaselineSection(
+    'heading-unscanned',
+    'Unscanned Baseline Violations',
+    'Baseline violations whose route, theme, and viewport were outside this scan',
+    comparison.unscannedViolations ?? [],
+  );
 
   return `<!doctype html>
 <html lang="en">
@@ -494,6 +523,7 @@ export function renderHtmlReport(input: A11yComparison | A11yReport): string {
         <div class="stat"><dt>Failing New</dt><dd>${comparison.summary.failingNewCount}</dd></div>
         <div class="stat"><dt>Persisted</dt><dd>${comparison.summary.persistedCount}</dd></div>
         <div class="stat"><dt>Resolved</dt><dd>${comparison.summary.resolvedCount}</dd></div>
+        ${comparison.summary.unscannedCount ? `<div class="stat"><dt>Unscanned</dt><dd>${comparison.summary.unscannedCount}</dd></div>` : ''}
         <div class="stat"><dt>Waived</dt><dd>${comparison.summary.waivedCount}</dd></div>
         <div class="stat"><dt>Expired Waivers</dt><dd>${comparison.summary.expiredWaiverCount}</dd></div>
       </dl>
@@ -503,6 +533,7 @@ export function renderHtmlReport(input: A11yComparison | A11yReport): string {
     ${waivedBlock}
     ${persistedBlock}
     ${resolvedBlock}
+    ${unscannedBlock}
   </main>
   <footer>Generated by @ihyeon/a11y-gate · ${escapeHtml(comparison.comparedAt)}</footer>
 </div>

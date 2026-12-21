@@ -464,6 +464,10 @@ function sortViolations(items: A11yViolation[]): A11yViolation[] {
   });
 }
 
+function scanTargetKey({ route, theme, viewport }: Pick<A11yScanTarget, 'route' | 'theme' | 'viewport'>): string {
+  return JSON.stringify([route, theme, viewport]);
+}
+
 export function compareReports(
   baseline: A11yBaseline | null,
   current: A11yReport,
@@ -540,10 +544,15 @@ export function compareReports(
   }
 
   const resolvedViolations: A11yBaselineEntry[] = [];
+  const unscannedViolations: A11yBaselineEntry[] = [];
   if (baseline) {
+    const scannedTargets = new Set(current.targets.map(scanTargetKey));
     for (const entry of baseline.entries) {
-      if (!seenCurrent.has(entry.fingerprint)) {
+      if (seenCurrent.has(entry.fingerprint)) continue;
+      if (scannedTargets.has(scanTargetKey(entry))) {
         resolvedViolations.push(entry);
+      } else {
+        unscannedViolations.push(entry);
       }
     }
   }
@@ -570,6 +579,7 @@ export function compareReports(
       totalCurrent: dedupedCurrent.length,
       newCount: sortedNew.length,
       resolvedCount: resolvedViolations.length,
+      ...(unscannedViolations.length ? { unscannedCount: unscannedViolations.length } : {}),
       persistedCount: sortedPersisted.length,
       waivedCount: waivedViolations.length,
       expiredWaiverCount: expiredWaivers.length,
@@ -577,6 +587,7 @@ export function compareReports(
     },
     newViolations: sortedNew,
     resolvedViolations,
+    ...(unscannedViolations.length ? { unscannedViolations } : {}),
     persistedViolations: sortedPersisted,
     waivedViolations,
     expiredWaivers,

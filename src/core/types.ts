@@ -134,6 +134,8 @@ export interface A11yComparisonSummary {
   totalCurrent: number;
   newCount: number;
   resolvedCount: number;
+  /** Baseline violations whose route, theme, and viewport were outside this scan. */
+  unscannedCount?: number;
   persistedCount: number;
   waivedCount: number;
   expiredWaiverCount: number;
@@ -155,6 +157,8 @@ export interface A11yComparison {
   summary: A11yComparisonSummary;
   newViolations: A11yViolation[];
   resolvedViolations: A11yBaselineEntry[];
+  /** Present when the current report leaves any baseline targets unscanned. */
+  unscannedViolations?: A11yBaselineEntry[];
   persistedViolations: A11yViolation[];
   waivedViolations: A11yWaivedViolation[];
   expiredWaivers: A11yExpiredWaiver[];

@@ -57,6 +57,8 @@ npx -y @ihyeon/a11y-gate compare ./a11y-baseline.json ./a11y-current.json \
   --out ./a11y-diff.html
 ```
 
+An unsuccessful HTTP response from a scan target stops the scan and shows the route and status. A baseline violation counts as resolved only when the current report scanned its route, theme, and viewport. Comparisons list skipped baseline violations separately as `unscannedViolations`, with a count in `summary.unscannedCount`. A focused scan can pass while this list contains outstanding checks.
+
 ### Expiring Waivers (`a11y-gate/baseline-1`)
 
 Add a `waivers` array to your baseline JSON to grant time-boxed exceptions:

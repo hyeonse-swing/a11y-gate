@@ -91,7 +91,7 @@ async function loadAxeCore(): Promise<{ source: string; version: string }> {
   };
 }
 
-export async function auditUrl(options: AuditOptions): Promise<A11yReport> {
+export async function auditUrl(options: AuditOptions & { toolVersion: string }): Promise<A11yReport> {
   if (options.url && options.serveDir) {
     throw new Error('Specify either "url" or "serveDir", not both.');
   }
@@ -170,7 +170,10 @@ export async function auditUrl(options: AuditOptions): Promise<A11yReport> {
           for (const route of routes) {
             const targetUrl = new URL(route, origin).toString();
             const startedAt = Date.now();
-            await page.goto(targetUrl, { waitUntil, timeout: timeoutMs });
+            const response = await page.goto(targetUrl, { waitUntil, timeout: timeoutMs });
+            if (response && !response.ok()) {
+              throw new Error(`Cannot scan route "${route}" because navigation returned HTTP ${response.status()}.`);
+            }
             if (waitMs > 0) {
               await page.waitForTimeout(waitMs);
             }
@@ -263,7 +266,7 @@ export async function auditUrl(options: AuditOptions): Promise<A11yReport> {
     return {
       schemaVersion: REPORT_SCHEMA_VERSION,
       generatedAt: new Date().toISOString(),
-      toolVersion: options.toolVersion ?? '0.1.0',
+      toolVersion: options.toolVersion,
       origin,
       routes,
       themes,

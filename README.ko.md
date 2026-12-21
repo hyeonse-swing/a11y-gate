@@ -57,6 +57,8 @@ npx -y @ihyeon/a11y-gate compare ./a11y-baseline.json ./a11y-current.json \
   --out ./a11y-diff.html
 ```
 
+검사 대상의 HTTP 응답이 실패하면 경로와 상태 코드를 표시하고 검사를 종료해요. 베이스라인 위반은 현재 결과가 같은 경로·테마·뷰포트를 검사했을 때만 해결로 집계해요. 검사 범위에서 빠진 위반은 `unscannedViolations` 목록과 `summary.unscannedCount` 건수로 확인할 수 있어요. 범위를 좁혀 실행하면 검사하지 못한 항목이 남은 상태로 통과할 수 있어요.
+
 ### 종료 코드
 
 - `0`: 통과

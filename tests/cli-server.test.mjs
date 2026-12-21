@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -30,7 +30,8 @@ async function runCli(args) {
 test('CLI --version, --help, and doctor --json succeed', async () => {
   const ver = await runCli(['--version']);
   assert.equal(ver.code, 0);
-  assert.equal(ver.stdout.trim(), '0.1.0');
+  const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(ver.stdout.trim(), manifest.version);
 
   const help = await runCli(['--help']);
   assert.equal(help.code, 0);

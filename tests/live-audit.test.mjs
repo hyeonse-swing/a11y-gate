@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -116,6 +118,43 @@ test('E2E: clean page passes across light/dark x desktop/mobile with 0 violation
   }
 });
 
+test('E2E: an accessible HTTP 404 fails a multi-route scan without emitting reports', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'a11y-gate-http-error-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const server = createServer((request, response) => {
+    response.writeHead(request.url === '/missing' ? 404 : 200, { 'content-type': 'text/html; charset=utf-8' });
+    response.end(CLEAN_HTML);
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await once(server, 'listening');
+  const reportPath = join(dir, 'scan.json');
+  const comparisonPath = join(dir, 'comparison.json');
+  const res = await runCli([
+    'scan',
+    '--url',
+    `http://127.0.0.1:${server.address().port}`,
+    '--routes',
+    '/,/missing',
+    '--themes',
+    'dark',
+    '--viewports',
+    'desktop',
+    '--out',
+    reportPath,
+    '--format',
+    'json',
+    '--report-out',
+    comparisonPath,
+  ]);
+  assert.equal(res.code, 1, res.stdout);
+  assert.match(res.stderr, /route "\/missing".*HTTP 404/);
+  assert.equal(res.stdout, '');
+  await assert.rejects(readFile(reportPath), { code: 'ENOENT' });
+  await assert.rejects(readFile(comparisonPath), { code: 'ENOENT' });
+});
+
 test('E2E: regressed page fails, baseline suppresses known issues, new violation and expired waiver fail', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'a11y-gate-e2e-'));
   const siteDir = join(dir, 'site');
@@ -175,6 +214,28 @@ test('E2E: regressed page fails, baseline suppresses known issues, new violation
     assert.equal(baselinedComparison.passed, true);
     assert.equal(baselinedComparison.summary.newCount, 0);
     assert.equal(baselinedComparison.summary.persistedCount, baseline.entries.length);
+
+    const partial = await runCli([
+      'scan',
+      '--serve',
+      siteDir,
+      '--themes',
+      'dark',
+      '--viewports',
+      'desktop',
+      '--baseline',
+      baselinePath,
+      '--format',
+      'json',
+    ]);
+    assert.equal(partial.code, 0, partial.stderr || partial.stdout);
+    const partialComparison = JSON.parse(partial.stdout);
+    const omitted = baseline.entries.filter(entry => entry.theme !== 'dark' || entry.viewport !== 'desktop');
+    assert.ok(omitted.length > 0);
+    assert.equal(partialComparison.summary.resolvedCount, 0);
+    assert.equal(partialComparison.summary.persistedCount, baseline.entries.length - omitted.length);
+    assert.equal(partialComparison.summary.unscannedCount, omitted.length);
+    assert.deepEqual(partialComparison.unscannedViolations, omitted);
 
     // 4. Add a new violation (missing img alt) -> fails (exit 1)
     await writeFile(join(siteDir, 'index.html'), EXTRA_REGRESSION_HTML, 'utf8');

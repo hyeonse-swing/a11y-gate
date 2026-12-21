@@ -45,7 +45,25 @@ function makeViolation(overrides = {}) {
   };
 }
 
+function makeScanTarget(route, theme, viewport) {
+  return {
+    route,
+    url: new URL(route, 'http://127.0.0.1:4173').href,
+    theme,
+    viewport,
+    ...DEFAULT_VIEWPORTS[viewport],
+    violationCount: 0,
+    passesCount: 0,
+    incompleteCount: 0,
+    durationMs: 0,
+  };
+}
+
 function makeReport(violations = [], overrides = {}) {
+  const defaultTargets = DEFAULT_THEMES.flatMap(theme =>
+    Object.keys(DEFAULT_VIEWPORTS).map(viewport => makeScanTarget('/', theme, viewport)),
+  );
+  const targets = overrides.targets ?? defaultTargets;
   return {
     schemaVersion: REPORT_SCHEMA_VERSION,
     generatedAt: '2026-06-01T00:00:00.000Z',
@@ -59,9 +77,9 @@ function makeReport(violations = [], overrides = {}) {
     ],
     tags: [...DEFAULT_TAGS],
     axeVersion: '4.14.1',
-    targets: [],
+    targets,
     summary: {
-      totalTargets: 4,
+      totalTargets: targets.length,
       totalViolations: violations.length,
       byImpact: { critical: 0, serious: 0, moderate: 0, minor: 0, unknown: 0 },
       byTheme: { light: 0, dark: 0 },
@@ -212,6 +230,38 @@ test('compareReports separates new, persisted, and resolved violations against b
   assert.equal(cmp.newViolations[0].ruleId, 'image-alt');
   assert.equal(cmp.persistedViolations[0].ruleId, 'color-contrast');
   assert.equal(cmp.resolvedViolations[0].ruleId, 'button-name');
+});
+
+test('compareReports resolves only violations from target combinations the report scanned', () => {
+  const vResolved = makeViolation({ route: '/checkout?plan=monthly', theme: 'dark', viewport: 'desktop' });
+  const vOmittedRoute = makeViolation({ ...vResolved, route: '/checkout?plan=yearly', fingerprint: undefined });
+  const vOmittedCombination = makeViolation({ route: vResolved.route, theme: 'light', viewport: 'mobile' });
+  const baseline = createBaselineFromReport(makeReport([vResolved, vOmittedRoute, vOmittedCombination]));
+  const currentReport = makeReport([], {
+    routes: [vResolved.route, vOmittedRoute.route],
+    targets: [
+      makeScanTarget(vResolved.route, 'dark', 'desktop'),
+      makeScanTarget(vResolved.route, 'dark', 'mobile'),
+      makeScanTarget(vResolved.route, 'light', 'desktop'),
+    ],
+  });
+
+  const cmp = compareReports(baseline, currentReport);
+  assert.equal(cmp.passed, true);
+  assert.equal(cmp.summary.resolvedCount, 1);
+  assert.equal(cmp.summary.unscannedCount, 2);
+  assert.deepEqual(cmp.resolvedViolations.map(entry => entry.fingerprint), [vResolved.fingerprint]);
+  assert.deepEqual(
+    cmp.unscannedViolations.map(entry => entry.fingerprint),
+    [vOmittedCombination.fingerprint, vOmittedRoute.fingerprint],
+  );
+  assert.match(renderMarkdownReport(cmp), /Unscanned Baseline Violations \(2\)/);
+  assert.match(renderHtmlReport(cmp), /Unscanned Baseline Violations \(2\)/);
+
+  const legacyReport = parseReportJson({ ...currentReport, targets: undefined });
+  const legacyCmp = compareReports(baseline, legacyReport);
+  assert.equal(legacyCmp.summary.resolvedCount, 0);
+  assert.equal(legacyCmp.summary.unscannedCount, baseline.entries.length);
 });
 
 test('compareReports enforces active vs expired waivers', () => {
