@@ -62,6 +62,8 @@ export interface A11yScanTarget {
   viewport: string;
   width: number;
   height: number;
+  /** Rule IDs with a conclusive axe result for this target. Legacy reports omit this list. */
+  evaluatedRules?: string[];
   violationCount: number;
   passesCount: number;
   incompleteCount: number;
@@ -96,6 +98,8 @@ export interface A11yBaselineEntry {
   route: string;
   theme: ThemeMode;
   viewport: string;
+  width?: number;
+  height?: number;
   ruleId: string;
   impact: A11yImpact;
   target: string[];
@@ -134,7 +138,7 @@ export interface A11yComparisonSummary {
   totalCurrent: number;
   newCount: number;
   resolvedCount: number;
-  /** Baseline violations whose route, theme, and viewport were outside this scan. */
+  /** Baseline violations whose target dimensions or rule coverage could not be confirmed. */
   unscannedCount?: number;
   persistedCount: number;
   waivedCount: number;
@@ -157,7 +161,7 @@ export interface A11yComparison {
   summary: A11yComparisonSummary;
   newViolations: A11yViolation[];
   resolvedViolations: A11yBaselineEntry[];
-  /** Present when the current report leaves any baseline targets unscanned. */
+  /** Present when the current report leaves any baseline violation unscanned. */
   unscannedViolations?: A11yBaselineEntry[];
   persistedViolations: A11yViolation[];
   waivedViolations: A11yWaivedViolation[];

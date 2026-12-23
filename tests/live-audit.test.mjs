@@ -155,6 +155,29 @@ test('E2E: an accessible HTTP 404 fails a multi-route scan without emitting repo
   await assert.rejects(readFile(comparisonPath), { code: 'ENOENT' });
 });
 
+test('E2E: narrowing WCAG tags leaves the unchanged contrast violation unscanned', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'a11y-gate-rule-coverage-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'index.html');
+  await writeFile(path, REGRESSED_HTML, 'utf8');
+  const options = { serveDir: dir, themes: ['dark'], viewports: [{ name: 'desktop', width: 1280, height: 800 }] };
+  const fullTags = ['wcag2a', 'wcag2aa'];
+
+  const first = await auditUrl({ ...options, tags: fullTags });
+  assert.ok(first.violations.some(v => v.ruleId === 'color-contrast'));
+  const baseline = createBaselineFromReport(first);
+  const focused = await auditUrl({ ...options, tags: ['wcag2a'] });
+  const focusedComparison = compareReports(baseline, focused);
+  assert.equal(focusedComparison.summary.resolvedCount, 0);
+  assert.ok(focusedComparison.unscannedViolations.some(v => v.ruleId === 'color-contrast'));
+  assert.ok(!focused.targets[0].evaluatedRules.includes('color-contrast'));
+  assert.ok(compareReports(baseline, first).persistedViolations.some(v => v.ruleId === 'color-contrast'));
+
+  await writeFile(path, CLEAN_HTML, 'utf8');
+  const fixed = await auditUrl({ ...options, tags: fullTags });
+  assert.ok(compareReports(baseline, fixed).resolvedViolations.some(v => v.ruleId === 'color-contrast'));
+});
+
 test('E2E: regressed page fails, baseline suppresses known issues, new violation and expired waiver fail', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'a11y-gate-e2e-'));
   const siteDir = join(dir, 'site');

@@ -54,8 +54,9 @@ interface RawAxeViolation {
 
 interface RawAxeResults {
   violations: RawAxeViolation[];
-  passes: unknown[];
-  incomplete: unknown[];
+  passes: Array<{ id: string }>;
+  incomplete: Array<{ id: string }>;
+  inapplicable: Array<{ id: string }>;
 }
 
 function flattenTarget(rawTarget: unknown[] | undefined): string[] {
@@ -228,6 +229,12 @@ export async function auditUrl(options: AuditOptions & { toolVersion: string }):
               }
             }
 
+            const incompleteRuleIds = new Set(rawResults.incomplete.map(rule => rule.id));
+            const evaluatedRules = [...new Set(
+              [...rawResults.passes, ...rawResults.violations, ...rawResults.inapplicable]
+                .map(rule => rule.id)
+                .filter(id => !incompleteRuleIds.has(id)),
+            )].sort();
             targets.push({
               route,
               url: targetUrl,
@@ -235,6 +242,7 @@ export async function auditUrl(options: AuditOptions & { toolVersion: string }):
               viewport: viewport.name,
               width: viewport.width,
               height: viewport.height,
+              evaluatedRules,
               violationCount: routeViolationCount,
               passesCount: Array.isArray(rawResults.passes) ? rawResults.passes.length : 0,
               incompleteCount: Array.isArray(rawResults.incomplete) ? rawResults.incomplete.length : 0,

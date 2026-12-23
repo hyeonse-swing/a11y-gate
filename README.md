@@ -59,7 +59,9 @@ npx -y @ihyeon/a11y-gate compare ./a11y-baseline.json ./a11y-current.json \
   --out ./a11y-diff.html
 ```
 
-An unsuccessful HTTP response from a scan target stops the scan and shows the route and status. A baseline violation counts as resolved only when the current report scanned its route, theme, and viewport. Comparisons list skipped baseline violations separately as `unscannedViolations`, with a count in `summary.unscannedCount`. A focused scan can pass while this list contains outstanding checks.
+An unsuccessful HTTP response from a scan target stops the scan and shows the route and status. A baseline violation counts as resolved only when the current report confirms the rule at the same route, theme, viewport name, width, and height. Rules outside the selected tags and rules with an incomplete axe result do not establish resolution. Comparisons list baseline violations with unconfirmed coverage under `unscannedViolations` and count them in `summary.unscannedCount`. A focused scan can pass while this list contains outstanding checks.
+
+New reports record `evaluatedRules` per scan target. Baselines record the target's `width` and `height` for each violation when available. Earlier artifacts remain readable. A matching fingerprint still counts as persisted, and absent violations without enough coverage information count as unscanned. If you have the original scan report, regenerate its baseline to recover recorded target sizes and carry over any reasons or waivers you still use.
 
 ### Expiring Waivers (`a11y-gate/baseline-1`)
 

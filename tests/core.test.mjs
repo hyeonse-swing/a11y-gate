@@ -45,13 +45,14 @@ function makeViolation(overrides = {}) {
   };
 }
 
-function makeScanTarget(route, theme, viewport) {
+function makeScanTarget(route, theme, viewport, evaluatedRules = ['button-name', 'color-contrast', 'image-alt']) {
   return {
     route,
     url: new URL(route, 'http://127.0.0.1:4173').href,
     theme,
     viewport,
     ...DEFAULT_VIEWPORTS[viewport],
+    evaluatedRules,
     violationCount: 0,
     passesCount: 0,
     incompleteCount: 0,
@@ -164,7 +165,10 @@ test('parseReportJson and parseBaselineJson validate schemas strictly', () => {
   const parsedBaseline = parseBaselineJson(JSON.stringify(baseline));
   assert.equal(parsedBaseline.schemaVersion, BASELINE_SCHEMA_VERSION);
   assert.equal(parsedBaseline.entries.length, 1);
+  assert.equal(parsedBaseline.entries[0].width, DEFAULT_VIEWPORTS.desktop.width);
+  assert.equal(parsedBaseline.entries[0].height, DEFAULT_VIEWPORTS.desktop.height);
   assert.equal(parsedBaseline.waivers?.length, 1);
+  assert.deepEqual(parsedReport.targets[0].evaluatedRules, report.targets[0].evaluatedRules);
 
   assert.throws(() => parseBaselineJson('not json'), /Invalid baseline JSON/);
   assert.throws(
@@ -236,7 +240,11 @@ test('compareReports resolves only violations from target combinations the repor
   const vResolved = makeViolation({ route: '/checkout?plan=monthly', theme: 'dark', viewport: 'desktop' });
   const vOmittedRoute = makeViolation({ ...vResolved, route: '/checkout?plan=yearly', fingerprint: undefined });
   const vOmittedCombination = makeViolation({ route: vResolved.route, theme: 'light', viewport: 'mobile' });
-  const baseline = createBaselineFromReport(makeReport([vResolved, vOmittedRoute, vOmittedCombination]));
+  const baseline = createBaselineFromReport(makeReport([vResolved, vOmittedRoute, vOmittedCombination], {
+    targets: [vResolved, vOmittedRoute, vOmittedCombination].map(
+      v => makeScanTarget(v.route, v.theme, v.viewport),
+    ),
+  }));
   const currentReport = makeReport([], {
     routes: [vResolved.route, vOmittedRoute.route],
     targets: [
@@ -262,6 +270,32 @@ test('compareReports resolves only violations from target combinations the repor
   const legacyCmp = compareReports(baseline, legacyReport);
   assert.equal(legacyCmp.summary.resolvedCount, 0);
   assert.equal(legacyCmp.summary.unscannedCount, baseline.entries.length);
+});
+
+test('compareReports requires conclusive rule coverage and matching dimensions to resolve an absent violation', () => {
+  const violation = makeViolation();
+  const target = makeScanTarget(violation.route, violation.theme, violation.viewport);
+  const baseline = createBaselineFromReport(makeReport([violation]));
+  for (const coverage of [
+    { ...target, evaluatedRules: ['button-name'] },
+    { ...target, evaluatedRules: undefined },
+    { ...target, width: target.width - 100 },
+    { ...target, height: target.height - 100 },
+  ]) {
+    const current = makeReport([], { targets: [coverage] });
+    const { summary } = compareReports(baseline, current);
+    assert.equal(summary.resolvedCount, 0);
+    assert.equal(summary.unscannedCount, 1);
+  }
+
+  const legacy = parseBaselineJson({
+    ...baseline,
+    entries: baseline.entries.map(({ width, height, ...entry }) => entry),
+  });
+  const current = makeReport([], { targets: [target] });
+  assert.equal(compareReports(legacy, current).summary.unscannedCount, 1);
+  assert.equal(compareReports(legacy, makeReport([violation])).summary.persistedCount, 1);
+  assert.equal(compareReports(baseline, current).summary.resolvedCount, 1);
 });
 
 test('compareReports enforces active vs expired waivers', () => {

@@ -358,7 +358,7 @@ export function renderHtmlReport(input: A11yComparison | A11yReport): string {
   const unscannedBlock = renderHtmlBaselineSection(
     'heading-unscanned',
     'Unscanned Baseline Violations',
-    'Baseline violations whose route, theme, and viewport were outside this scan',
+    'Baseline violations whose target dimensions or rule coverage could not be confirmed',
     comparison.unscannedViolations ?? [],
   );
 

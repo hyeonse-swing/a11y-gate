@@ -164,6 +164,10 @@ function assertStringArray(value: unknown, field: string): string[] {
   return [...value];
 }
 
+function isViewportDimension(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0;
+}
+
 function assertTheme(value: unknown, field: string): ThemeMode {
   if (typeof value !== 'string' || !VALID_THEMES.has(value as ThemeMode)) {
     throw new Error(`Expected theme "light" or "dark" for "${field}".`);
@@ -281,6 +285,9 @@ export function parseReportJson(input: string | unknown): A11yReport {
           viewport: assertNonEmptyString(t.viewport, `targets[${i}].viewport`),
           width: typeof t.width === 'number' ? t.width : 0,
           height: typeof t.height === 'number' ? t.height : 0,
+          ...(t.evaluatedRules !== undefined
+            ? { evaluatedRules: assertStringArray(t.evaluatedRules, `targets[${i}].evaluatedRules`) }
+            : {}),
           violationCount: typeof t.violationCount === 'number' ? t.violationCount : 0,
           passesCount: typeof t.passesCount === 'number' ? t.passesCount : 0,
           incompleteCount: typeof t.incompleteCount === 'number' ? t.incompleteCount : 0,
@@ -323,6 +330,7 @@ function parseBaselineEntry(raw: unknown, index: number): A11yBaselineEntry {
     route,
     theme,
     viewport,
+    ...(isViewportDimension(raw.width) && isViewportDimension(raw.height) ? { width: raw.width, height: raw.height } : {}),
     ruleId,
     impact,
     target,
@@ -402,6 +410,18 @@ export function createBaselineFromReport(
 ): A11yBaseline {
   const seen = new Set<string>();
   const entries: A11yBaselineEntry[] = [];
+  const sizesByTarget = new Map<string, Pick<A11yScanTarget, 'width' | 'height'> | null>();
+  for (const target of report.targets) {
+    const key = scanTargetKey(target);
+    const priorSize = sizesByTarget.get(key);
+    const { width, height } = target;
+    if (!isViewportDimension(width) || !isViewportDimension(height) ||
+        (priorSize !== undefined && (priorSize?.width !== width || priorSize.height !== height))) {
+      sizesByTarget.set(key, null);
+    } else {
+      sizesByTarget.set(key, { width, height });
+    }
+  }
   for (const v of report.violations) {
     if (seen.has(v.fingerprint)) continue;
     seen.add(v.fingerprint);
@@ -410,6 +430,7 @@ export function createBaselineFromReport(
       route: v.route,
       theme: v.theme,
       viewport: v.viewport,
+      ...sizesByTarget.get(scanTargetKey(v)),
       ruleId: v.ruleId,
       impact: v.impact,
       target: [...v.target],
@@ -466,6 +487,14 @@ function sortViolations(items: A11yViolation[]): A11yViolation[] {
 
 function scanTargetKey({ route, theme, viewport }: Pick<A11yScanTarget, 'route' | 'theme' | 'viewport'>): string {
   return JSON.stringify([route, theme, viewport]);
+}
+
+function scanCoverageKey(
+  { route, theme, viewport, width, height }: Pick<A11yBaselineEntry, 'route' | 'theme' | 'viewport' | 'width' | 'height'>,
+): string | undefined {
+  if (isViewportDimension(width) && isViewportDimension(height)) {
+    return JSON.stringify([route, theme, viewport, width, height]);
+  }
 }
 
 export function compareReports(
@@ -546,10 +575,18 @@ export function compareReports(
   const resolvedViolations: A11yBaselineEntry[] = [];
   const unscannedViolations: A11yBaselineEntry[] = [];
   if (baseline) {
-    const scannedTargets = new Set(current.targets.map(scanTargetKey));
+    const scannedRules = new Map<string, Set<string>>();
+    for (const target of current.targets) {
+      const key = scanCoverageKey(target);
+      if (!key || !target.evaluatedRules) continue;
+      const rules = scannedRules.get(key) ?? new Set<string>();
+      for (const rule of target.evaluatedRules) rules.add(rule);
+      scannedRules.set(key, rules);
+    }
     for (const entry of baseline.entries) {
       if (seenCurrent.has(entry.fingerprint)) continue;
-      if (scannedTargets.has(scanTargetKey(entry))) {
+      const key = scanCoverageKey(entry);
+      if (key && scannedRules.get(key)?.has(entry.ruleId)) {
         resolvedViolations.push(entry);
       } else {
         unscannedViolations.push(entry);

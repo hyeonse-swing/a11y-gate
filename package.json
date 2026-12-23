@@ -1,6 +1,6 @@
 {
   "name": "@ihyeon/a11y-gate",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Zero-SaaS, local-first WCAG 2.0/2.1 A/AA accessibility regression gate CLI and dual ESM/CJS API using Playwright and axe-core across Light/Dark themes and Desktop/Mobile viewports.",
   "license": "MIT",
   "author": "Hyeonse Im",
