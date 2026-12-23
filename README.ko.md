@@ -4,6 +4,8 @@ SaaS 없이 로컬/CI에서 바로 실행하는 WCAG 2.0/2.1 A/AA 접근성 회�
 
 > English documentation: [README.md](https://github.com/hyeonse-swing/a11y-gate/blob/main/README.md)
 
+![@ihyeon/a11y-gate 라이트·다크 × 데스크톱·모바일 접근성 회귀 리포트 미리보기](https://raw.githubusercontent.com/hyeonse-swing/a11y-gate/main/docs/assets/a11y-diff-report.png)
+
 ## 주요 특징
 
 - **테마 × 뷰포트 매트릭스 자동 감사:** `light`/`dark`(`prefers-color-scheme`) × `desktop`(`1280×800`)/`mobile`(`390×844`) 조합으로 모든 라우트를 검사해 다크 모드 명도 대비 오류와 모바일 접근성 회귀를 놓치지 않습니다.

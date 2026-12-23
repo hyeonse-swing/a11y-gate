@@ -4,6 +4,8 @@ Zero-SaaS, local-first WCAG 2.0/2.1 A/AA accessibility regression gate CLI and d
 
 > 한국어 문서는 [README.ko.md](https://github.com/hyeonse-swing/a11y-gate/blob/main/README.ko.md)를 참고하세요.
 
+![@ihyeon/a11y-gate Light/Dark × Desktop/Mobile regression report preview](https://raw.githubusercontent.com/hyeonse-swing/a11y-gate/main/docs/assets/a11y-diff-report.png)
+
 ## Why `@ihyeon/a11y-gate`?
 
 - **Theme × Viewport matrix out of the box:** Audits every route across `light` and `dark` (`prefers-color-scheme`) × `desktop` (`1280×800`) and `mobile` (`390×844`) — catching dark-mode contrast failures and mobile layout regressions that single-pass checks miss.
