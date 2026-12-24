@@ -116,3 +116,9 @@ import {
 ## License
 
 MIT © Hyeonse Im
+
+## Privacy and retention
+
+The browser opens your requested URL. New reports omit the query, fragment, page HTML, and original element IDs. Structural locators identify elements without copying attributes. Frame and shadow-root targets can appear as placeholders. Scan variants separately if they map to the same private report path. Keep older reports private and inspect waiver text before sharing.
+
+A redacted route uses a stable opaque comparison key to keep variants distinct. It is a pseudonym and can still link repeated visits. Selector waivers use the original selectors during a live scan. For saved reports use a fingerprint or the structural locator.

@@ -1,3 +1,4 @@
+import { comparisonPath, localSelectors } from './privacy.js';
 import { createHash } from 'node:crypto';
 import {
   BASELINE_SCHEMA_VERSION,
@@ -465,10 +466,11 @@ export function isWaiverExpired(waiver: A11yWaiver, now: Date | string | number 
 export function matchesWaiver(violation: A11yViolation, waiver: A11yWaiver): boolean {
   if (waiver.fingerprint && violation.fingerprint !== waiver.fingerprint) return false;
   if (waiver.ruleId && violation.ruleId !== waiver.ruleId) return false;
-  if (waiver.route && violation.route !== waiver.route) return false;
+  if (waiver.route && comparisonPath(violation.route) !== comparisonPath(waiver.route)) return false;
   if (waiver.selector) {
-    const joined = violation.target.join(' >> ');
-    const matched = violation.target.some(sel => sel === waiver.selector || sel.includes(waiver.selector!)) ||
+    const target = [...violation.target, ...(localSelectors.get(violation) ?? [])];
+    const joined = target.join(' >> ');
+    const matched = target.some(sel => sel === waiver.selector || sel.includes(waiver.selector!)) ||
       joined.includes(waiver.selector);
     if (!matched) return false;
   }
@@ -493,7 +495,7 @@ function scanCoverageKey(
   { route, theme, viewport, width, height }: Pick<A11yBaselineEntry, 'route' | 'theme' | 'viewport' | 'width' | 'height'>,
 ): string | undefined {
   if (isViewportDimension(width) && isViewportDimension(height)) {
-    return JSON.stringify([route, theme, viewport, width, height]);
+    return JSON.stringify([comparisonPath(route), theme, viewport, width, height]);
   }
 }
 

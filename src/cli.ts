@@ -1,3 +1,4 @@
+import { reportError, shareable } from './core/privacy.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import {
@@ -95,10 +96,11 @@ function takeValue(args: readonly string[], index: number, flag: string): { valu
 async function writeFileSafe(filePath: string, content: string): Promise<void> {
   const abs = resolve(filePath);
   await mkdir(dirname(abs), { recursive: true });
-  await writeFile(abs, content, 'utf8');
+  await writeFile(abs, content, { encoding: 'utf8', mode: 0o600 });
 }
 
-function formatComparison(comparison: A11yComparison, format: OutputFormat): string {
+function formatComparison(source: A11yComparison, format: OutputFormat): string {
+  const comparison = shareable(source);
   switch (format) {
     case 'json':
       return `${JSON.stringify(comparison, null, 2)}\n`;
@@ -154,7 +156,7 @@ async function handleScan(args: readonly string[]): Promise<number> {
       try {
         failOn = parseFailOn(taken.value);
       } catch (error) {
-        throw new CliUsageError(error instanceof Error ? error.message : String(error));
+        throw new CliUsageError(reportError(error));
       }
     } else if (arg === '--no-fail-on-expired-waivers') {
       failOnExpiredWaivers = false;
@@ -229,7 +231,7 @@ async function handleScan(args: readonly string[]): Promise<number> {
     }
   } catch (error) {
     if (error instanceof CliUsageError) throw error;
-    throw new CliUsageError(error instanceof Error ? error.message : String(error));
+    throw new CliUsageError(reportError(error));
   }
 
   let baseline: A11yBaseline | null = null;
@@ -288,7 +290,7 @@ async function handleCompare(args: readonly string[]): Promise<number> {
       try {
         failOn = parseFailOn(taken.value);
       } catch (error) {
-        throw new CliUsageError(error instanceof Error ? error.message : String(error));
+        throw new CliUsageError(reportError(error));
       }
     } else if (arg === '--no-fail-on-expired-waivers') {
       failOnExpiredWaivers = false;
@@ -359,7 +361,7 @@ async function handleBaseline(args: readonly string[]): Promise<number> {
 
   const rawReport = await readFile(resolve(positionals[0]), 'utf8');
   const report = parseReportJson(rawReport);
-  const baseline = createBaselineFromReport(report, { reason });
+  const baseline = shareable(createBaselineFromReport(report, { reason }));
   const serialized = `${JSON.stringify(baseline, null, 2)}\n`;
 
   if (outPath) {
@@ -423,7 +425,7 @@ export async function main(argv: readonly string[]): Promise<number> {
         throw new CliUsageError(`Unknown command "${command}". Run "a11y-gate --help" for usage.`);
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = reportError(error);
     if (error instanceof CliUsageError) {
       process.stderr.write(`Error: ${message}\n`);
       return 2;

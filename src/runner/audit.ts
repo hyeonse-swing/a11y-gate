@@ -1,3 +1,4 @@
+import { comparisonPath, localSelectors, reportUrl } from '../core/privacy.js';
 import {
   fingerprintViolation,
   normalizeImpact,
@@ -37,6 +38,7 @@ export interface AuditOptions {
 
 interface RawAxeNode {
   target?: unknown[];
+  locator?: string;
   html?: string;
   failureSummary?: string;
   impact?: string | null;
@@ -153,6 +155,9 @@ export async function auditUrl(options: AuditOptions & { toolVersion: string }):
 
   let browser: import('playwright').Browser | null = null;
   try {
+    if (new Set(routes.map(comparisonPath)).size !== routes.length) {
+      throw new Error('Routes collapse to the same private report path. Scan each variant separately.');
+    }
     const [{ chromium }, axeCore] = await Promise.all([import('playwright'), loadAxeCore()]);
     browser = await chromium.launch({ headless: true });
     const browserVersion = browser.version();
@@ -168,8 +173,9 @@ export async function auditUrl(options: AuditOptions & { toolVersion: string }):
         });
         try {
           const page = await context.newPage();
-          for (const route of routes) {
-            const targetUrl = new URL(route, origin).toString();
+          for (const navigationRoute of routes) {
+            const route = comparisonPath(navigationRoute);
+            const targetUrl = new URL(navigationRoute, origin).toString();
             const startedAt = Date.now();
             const response = await page.goto(targetUrl, { waitUntil, timeout: timeoutMs });
             if (response && !response.ok()) {
@@ -191,9 +197,26 @@ export async function auditUrl(options: AuditOptions & { toolVersion: string }):
               if (!w.axe) {
                 throw new Error('axe-core failed to initialize in page context.');
               }
-              return w.axe.run((globalThis as unknown as { document: unknown }).document, {
+              const findings = await w.axe.run((globalThis as unknown as { document: unknown }).document, {
                 runOnly: { type: 'tag', values: runTags },
               });
+              for (const rule of findings.violations) {
+                for (const node of rule.nodes) {
+                  const [selector] = node.target ?? [];
+                  if (typeof selector !== 'string' || node.target?.length !== 1) continue;
+                  try {
+                    // Structural positions locate the element without exposing IDs, classes or attributes.
+                    let el = document.querySelector(selector);
+                    const path: string[] = [];
+                    while (el?.parentElement) {
+                      path.unshift(':nth-child(' + (Array.from(el.parentElement.children).indexOf(el) + 1) + ')');
+                      el = el.parentElement;
+                    }
+                    if (el === document.documentElement) node.locator = [':root', ...path].join(' > ');
+                  } catch { /* axe can also produce non-CSS locators for frames and shadow roots */ }
+                }
+              }
+              return findings;
             }, [...tags])) as RawAxeResults;
 
             let routeViolationCount = 0;
@@ -201,14 +224,16 @@ export async function auditUrl(options: AuditOptions & { toolVersion: string }):
               const ruleTags = Array.isArray(rule.tags) ? rule.tags.map(String) : [];
               const nodes = Array.isArray(rule.nodes) && rule.nodes.length > 0 ? rule.nodes : [{}];
               for (const node of nodes) {
-                const target = flattenTarget(node.target);
+                const rawTarget = flattenTarget(node.target);
+                // Preserve matching for existing baselines, never serialize page-controlled selectors.
+                const target = node.locator ? [node.locator] : rawTarget.map(() => '[element]');
                 const impact = normalizeImpact(node.impact ?? rule.impact);
                 const fingerprint = fingerprintViolation({
-                  route,
+                  route: navigationRoute,
                   theme,
                   viewport: viewport.name,
                   ruleId: rule.id,
-                  target,
+                  target: rawTarget,
                 });
                 violations.push({
                   fingerprint,
@@ -222,9 +247,10 @@ export async function auditUrl(options: AuditOptions & { toolVersion: string }):
                   helpUrl: rule.helpUrl ?? '',
                   tags: ruleTags,
                   target,
-                  htmlSnippet: typeof node.html === 'string' ? node.html : '',
-                  failureSummary: typeof node.failureSummary === 'string' ? node.failureSummary : '',
+                  htmlSnippet: '',
+                  failureSummary: rule.help ?? '',
                 });
+                localSelectors.set(violations[violations.length - 1]!, rawTarget);
                 routeViolationCount += 1;
               }
             }
@@ -237,7 +263,7 @@ export async function auditUrl(options: AuditOptions & { toolVersion: string }):
             )].sort();
             targets.push({
               route,
-              url: targetUrl,
+              url: reportUrl(targetUrl),
               theme,
               viewport: viewport.name,
               width: viewport.width,
@@ -276,7 +302,7 @@ export async function auditUrl(options: AuditOptions & { toolVersion: string }):
       generatedAt: new Date().toISOString(),
       toolVersion: options.toolVersion,
       origin,
-      routes,
+      routes: routes.map(comparisonPath),
       themes,
       viewports,
       tags,

@@ -400,3 +400,19 @@ test('./core bundle has zero runtime imports of playwright or axe-core', async (
     assert.doesNotMatch(src, /playwright|axe-core/, `${rel} must not reference playwright or axe-core`);
   }
 });
+
+test('query variants retain legacy coverage and selector waivers without exporting sensitive values', async () => {
+  const { comparisonPath, localSelectors, shareable } = await import('../dist/esm/core/privacy.js');
+  const route = '/orders/fixture42?status=private';
+  const v = makeViolation({ route, target: ['.promo-banner'] });
+  const protectedRoute = comparisonPath(route);
+  const baseline = createBaselineFromReport(makeReport([v], { targets: [makeScanTarget(route, v.theme, v.viewport)] }));
+  const report = key => makeReport([], { routes: [key], targets: [makeScanTarget(key, v.theme, v.viewport)] });
+  assert.equal(compareReports(baseline, report(protectedRoute)).summary.resolvedCount, 1);
+  assert.equal(compareReports(baseline, report(comparisonPath(route + 'Other'))).summary.unscannedCount, 1);
+  const current = { ...v, route: protectedRoute, target: [':root > :nth-child(2)'] };
+  localSelectors.set(current, v.target);
+  const waived = compareReports({ ...baseline, waivers: [{ route, selector: '.promo-banner', reason: 'fixture' }] }, { ...report(protectedRoute), violations: [current] });
+  assert.equal(waived.summary.waivedCount, 1);
+  assert.doesNotMatch(JSON.stringify(shareable(waived)), /promo-banner|fixture42|status=private/);
+});
